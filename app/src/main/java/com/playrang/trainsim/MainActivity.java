@@ -30,6 +30,12 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         prefs = new Prefs(this);
         build();
+        Intent in = getIntent();
+        if (in != null && in.getBooleanExtra("demo", false)) { // hidden demo (autopilot) used by the emulator smoke test
+            Intent i = new Intent(this, GameActivity.class);
+            i.putExtras(in);
+            startActivity(i);
+        }
     }
     @Override protected void onResume() { super.onResume(); refresh(); }
 

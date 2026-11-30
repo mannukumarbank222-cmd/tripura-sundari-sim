@@ -38,6 +38,14 @@ adb shell input tap $((WW - TX)) $((HH*55/100)) # brake ~70%
 sleep 15
 adb exec-out screencap -p > shots/07_braking.png
 adb shell dumpsys gfxinfo com.playrang.trainsim | head -30 > shots/gfxinfo.txt
+# demo runs with the built-in autopilot: day (Agartala, 1:30) and night hill section (New Haflong, tunnels)
+for RUN in "day 0 3 18" "night 6 8 16"; do
+  set -- $RUN
+  adb shell am force-stop com.playrang.trainsim
+  adb shell am start -n com.playrang.trainsim/.MainActivity --ez demo true --ei dscale 30 --ei dstart $2 --ei dend $3
+  for i in $(seq -w 1 $4); do sleep 14; adb exec-out screencap -p > shots/demo_$1_$i.png; done
+  adb shell pidof com.playrang.trainsim || echo "DIED during demo $1"
+done
 PID=$(adb shell pidof com.playrang.trainsim)
 adb logcat -d > shots/logcat.txt
 grep -E "FATAL EXCEPTION|AndroidRuntime: " shots/logcat.txt | head -40

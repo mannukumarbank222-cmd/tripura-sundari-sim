@@ -19,6 +19,7 @@ public final class GameActivity extends Activity implements GameView.Host, Game.
     private SoundEngine sound;
     private Voice voice;
     private Vibrator vib;
+    private boolean demo;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -28,8 +29,12 @@ public final class GameActivity extends Activity implements GameView.Host, Game.
         vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
         Intent it = getIntent();
         boolean resume = it.getBooleanExtra("resume", false);
+        demo = it.getBooleanExtra("demo", false);
         Route route; int startK; double delay = 0; Score score = null; int onboard = 0;
-        if (resume && prefs.hasSave()) {
+        if (demo) {
+            route = new Route(it.getIntExtra("dscale", 30), it.getIntExtra("dstart", 0), it.getIntExtra("dend", 33));
+            startK = 0;
+        } else if (resume && prefs.hasSave()) {
             route = new Route(prefs.saveScale(), prefs.saveFirst(), prefs.saveLast());
             startK = prefs.saveHalt() - route.first;
             delay = prefs.saveDelay(); score = prefs.saveScore(); onboard = prefs.saveOnboard();
@@ -46,6 +51,7 @@ public final class GameActivity extends Activity implements GameView.Host, Game.
         sound.master = prefs.volume() / 100f;
         game.setListener(this);
         view = new GameView(this, game, sound, voice, this, prefs.controlSize());
+        view.autopilot = demo;
         setContentView(view);
         hideSystemUi();
     }
@@ -79,7 +85,7 @@ public final class GameActivity extends Activity implements GameView.Host, Game.
     @Override public void onBackPressed() { if (game.ended) { finish(); return; } view.paused = !view.paused; }
 
     private void saveIfAtHalt() {
-        if (game.ended) return;
+        if (game.ended || demo) return;
         if (game.phase == Game.PH_HALT && game.haltIdx < game.route.n - 1) {
             prefs.save(game.route.first, game.route.last, game.route.scale, game.route.dataIndex(game.haltIdx), game.delayMin, game.score, game.onboard);
         }
@@ -88,12 +94,13 @@ public final class GameActivity extends Activity implements GameView.Host, Game.
     // ---- GameView.Host
     @Override public void onHaltSaved(Game g) { runOnUiThread(this::saveIfAtHalt); }
     @Override public void onJourneyEnd(Game g) {
+        if (demo) return;
         runOnUiThread(() -> { prefs.clearSave(); prefs.setBest(g.score.percent()); });
     }
     @Override public void onExit(boolean save) {
         runOnUiThread(() -> {
             if (save) saveIfAtHalt();
-            else if (!game.ended) prefs.clearSave();
+            else if (!game.ended && !demo) prefs.clearSave();
             finish();
         });
     }

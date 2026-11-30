@@ -223,17 +223,18 @@ public final class SceneRenderer {
     private void drawRails(Canvas c, double pos, float off) {
         // sleepers (PSC, 600 mm spacing)
         line.setColor(dc(Color.rgb(165, 160, 150)));
+        line.setStrokeCap(Paint.Cap.BUTT);
         double sp = 0.6;
         double s0 = Math.ceil((pos + Z0) / sp) * sp;
         for (int i = 0; i < 400; i++) {
             float z = (float) (s0 + i * sp - pos);
             if (z > 110) break;
-            float k = scl(z);
             if (z > 50 && (i & 1) == 1) continue;
-            line.setStrokeWidth(Math.max(1, 0.22f * k));
+            line.setStrokeWidth(Math.max(1, 0.25f * f * camH / (z * z)));
             float y = sy(z, 0.05f);
             c.drawLine(sx(z, off - 1.35f), y, sx(z, off + 1.35f), y, line);
         }
+        line.setStrokeCap(Paint.Cap.ROUND);
         // rails as filled strips
         for (int side = -1; side <= 1; side += 2) {
             float X = off + side * GAUGE_HALF;
@@ -252,9 +253,10 @@ public final class SceneRenderer {
     }
 
     // ------------------------------------------------------------ objects
-    private void add(float z, int type, float a, float b, int i) {
-        if (on >= MAXO || z < Z0 || z > 1500) return;
+    private boolean add(float z, int type, float a, float b, int i) {
+        if (on >= MAXO || z < Z0 || z > 1500) return false;
         oz[on] = z; otype[on] = type; oa[on] = a; ob[on] = b; oi[on] = i; on++;
+        return true;
     }
 
     private void collectObjects(Game g, double pos, int region, float time) {
@@ -370,8 +372,7 @@ public final class SceneRenderer {
         float off = (side > 0 && r.doubleLine(endPos)) ? 5 : 0;
         float startZ = (float) (endPos - len - pos), endZ = (float) (endPos + after - pos);
         // the platform slab is drawn as an object at its far end so it sorts behind nearer things
-        add(Math.min(endZ, 1499), O_SHELTER, side, startZ, passing ? 1 : 0); // platform + shelter, (a=side, b=startZ)
-        oi[on - 1] = (int) off;
+        add(Math.min(endZ, 1499), O_SHELTER, side, startZ, (int) off * 2 + (passing ? 1 : 0)); // platform + shelter
         // name boards at both ends + middle, building near middle
         int nameRef = passing ? -1 - ref : ref;
         add(startZ + 15, O_NAMEBOARD, side * (6.0f + off), 0, nameRef);
@@ -422,13 +423,13 @@ public final class SceneRenderer {
                 case O_TRUSS: drawTruss(c, z, oa[i], ob[i]); break;
                 case O_STOPBOARD: drawStopBoard(c, z, oa[i]); break;
                 case O_PORTAL: drawPortal(c, z, oa[i]); break;
-                case O_SHELTER: drawPlatform(c, g, z, oa[i], ob[i], oi[i], otype[i]); break;
+                case O_SHELTER: drawPlatform(c, g, z, oa[i], ob[i], oi[i] >> 1, oi[i] & 1); break;
                 case O_GHOST: drawGhost(c, z, time); break;
             }
         }
     }
 
-    private void drawPlatform(Canvas c, Game g, float zEnd, float sideF, float zStart, int off, int unused) {
+    private void drawPlatform(Canvas c, Game g, float zEnd, float sideF, float zStart, int off, int passingFlag) {
         int side = sideF < 0 ? -1 : 1;
         float z0 = Math.max(Z0, zStart), z1 = Math.min(1499, zEnd);
         if (z1 <= z0) return;
@@ -447,20 +448,12 @@ public final class SceneRenderer {
         for (int i = steps; i >= 0; i--) { float z = z0 + (z1 - z0) * i / steps; path.lineTo(sx(z, inner), sy(z, 0)); }
         path.close();
         fill.setColor(dc(Color.rgb(120, 112, 105))); c.drawPath(path, fill);
-        // yellow safety line + white edge
-        line.setStrokeWidth(Math.max(1, 0.12f * scl(z0)));
-        line.setColor(dc(Color.rgb(240, 200, 30)));
-        path.reset();
-        for (int i = 0; i <= steps; i++) { float z = z0 + (z1 - z0) * i / steps; float a = sx(z, inner + side * 0.9f), b = sy(z, Yt); if (i == 0) path.moveTo(a, b); else path.lineTo(a, b); }
-        c.drawPath(path, line);
-        line.setStrokeWidth(Math.max(1, 0.06f * scl(z0)));
-        line.setColor(dc(Color.rgb(235, 235, 230)));
-        path.reset();
-        for (int i = 0; i <= steps; i++) { float z = z0 + (z1 - z0) * i / steps; float a = sx(z, inner), b = sy(z, Yt); if (i == 0) path.moveTo(a, b); else path.lineTo(a, b); }
-        c.drawPath(path, line);
+        // yellow safety line + white edge (flat strips on the platform top)
+        strip(c, z0, z1, inner + side * 0.85f, inner + side * 1.0f, Yt + 0.01f, dc(Color.rgb(240, 200, 30)), steps);
+        strip(c, z0, z1, inner, inner + side * 0.12f, Yt + 0.01f, dc(Color.rgb(235, 235, 230)), steps);
         // shelter roof over the middle part (on posts)
         float rz0 = Math.max(Z0 + 1, zStart + (zEnd - zStart) * 0.25f), rz1 = Math.min(1499, zStart + (zEnd - zStart) * 0.75f);
-        if (unused == 0 && rz1 > rz0) {
+        if (passingFlag == 0 && rz1 > rz0) {
             float ri = side * (3.4f + off), ro = side * (10f + off), Y = 5.0f;
             line.setColor(dc(Color.rgb(90, 90, 95)));
             for (float z = rz0; z < rz1; z += 12) { line.setStrokeWidth(Math.max(1, 0.25f * scl(z))); float xx = sx(z, side * (6.5f + off)); c.drawLine(xx, sy(z, Yt), xx, sy(z, Y), line); }
@@ -473,6 +466,13 @@ public final class SceneRenderer {
         }
     }
 
+    private void strip(Canvas c, float z0, float z1, float xa, float xb, float Y, int col, int steps) {
+        path.reset();
+        for (int i = 0; i <= steps; i++) { float z = z0 + (z1 - z0) * i / steps; float a = sx(z, xa), b = sy(z, Y); if (i == 0) path.moveTo(a, b); else path.lineTo(a, b); }
+        for (int i = steps; i >= 0; i--) { float z = z0 + (z1 - z0) * i / steps; path.lineTo(sx(z, xb), sy(z, Y)); }
+        path.close();
+        fill.setColor(col); c.drawPath(path, fill);
+    }
     private void drawTree(Canvas c, float z, float lat, float v, int region) {
         float k = scl(z);
         float h = (6 + 9 * v) * (region == 2 ? 1.3f : 1);
@@ -826,7 +826,7 @@ public final class SceneRenderer {
         fill.setColor(dc(Color.rgb(120, 120, 110))); c.drawRect(left, vpy, left + w, top + h, fill);
         // platform floor: lateral X from 0.3 .. 12 (towards screen-left), height 0.84
         path.reset();
-        float[] dd = {1.2f, 600f};
+        float[] dd = {0.4f, 600f};
         path.moveTo(bx(vpx, fb, dd[0], 0.3f), by(vpy, fb, dd[0], 0.84f, camY));
         path.lineTo(bx(vpx, fb, dd[1], 0.3f), by(vpy, fb, dd[1], 0.84f, camY));
         path.lineTo(bx(vpx, fb, dd[1], 14f), by(vpy, fb, dd[1], 0.84f, camY));
@@ -851,7 +851,7 @@ public final class SceneRenderer {
         // train side (coach plane at X = -0.4 .. towards right), loco then 23 coaches
         float plane = -0.35f;
         for (int i = RAKE.length; i >= 0; i--) {
-            float d0 = 1.0f + (i == 0 ? 0 : 20.0f + (i - 1) * 23.5f), d1 = i == 0 ? 20.5f : d0 + 23.0f;
+            float d0 = i == 0 ? 0.3f : 21.0f + (i - 1) * 23.5f, d1 = i == 0 ? 20.5f : d0 + 23.0f;
             int body = i == 0 ? Color.rgb(30, 70, 160) : RAKE[i - 1].startsWith("LPR") || RAKE[i - 1].equals("VP") ? Color.rgb(110, 60, 40) : Color.rgb(165, 40, 35);
             path.reset();
             path.moveTo(bx(vpx, fb, d0, plane), by(vpy, fb, d0, 1.2f, camY)); path.lineTo(bx(vpx, fb, d1, plane), by(vpy, fb, d1, 1.2f, camY));
@@ -929,6 +929,7 @@ public final class SceneRenderer {
         glow.setColor(Color.argb(alpha / 3, Color.red(col), Color.green(col), Color.blue(col))); c.drawCircle(x, y, r * 0.6f, glow);
         glow.setColor(Color.argb(alpha / 2, Color.red(col), Color.green(col), Color.blue(col))); c.drawCircle(x, y, r * 0.3f, glow);
     }
-    private float bx(float vpx, float fb, float d, float X) { return vpx - (X + 0.6f) * fb / d; }
+    /** camera is just outside the cab side window (X = 0.05), coach side plane at X = -0.35, platform X > 0 */
+    private float bx(float vpx, float fb, float d, float X) { return vpx - (X - 0.05f) * fb / d; }
     private float by(float vpy, float fb, float d, float Y, float camY) { return vpy + (camY - Y) * fb / d; }
 }

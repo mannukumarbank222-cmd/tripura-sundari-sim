@@ -29,10 +29,11 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     final Host host;
     private Thread thread; private volatile boolean running, surfaceOk;
     volatile boolean paused;
+    volatile boolean autopilot;
     float cs = 1f;
 
     // layout
-    float W, H, cw, sceneH;
+    float W, H, cw, sceneH, dialBottom;
     final RectF rThrottle = new RectF(), rBrake = new RectF(), rHorn = new RectF(), rEmerg = new RectF();
     final RectF rLight = new RectF(), rRev = new RectF(), rVcd = new RectF(), rView = new RectF(), rPause = new RectF();
     final RectF rMenuA = new RectF(), rMenuB = new RectF(), rMenuC = new RectF(), rTts = new RectF();
@@ -78,13 +79,14 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     void layout(float w, float h) {
         W = w; H = h;
         cw = Math.min(w * 0.15f, h * 0.36f) * cs;
-        sceneH = h * 0.69f;
+        sceneH = h * 0.64f;
         float pad = cw * 0.08f;
         rThrottle.set(pad, h * 0.16f, cw - pad, h * 0.70f);
         rHorn.set(pad, h * 0.74f, cw - pad, h - pad);
         rBrake.set(w - cw + pad, h * 0.16f, w - pad, h * 0.70f);
         rEmerg.set(w - cw + pad, h * 0.74f, w - pad, h - pad);
-        float bw = (w - 2 * cw) / 5f, by0 = sceneH + (h - sceneH) * 0.70f, by1 = h - 4;
+        float bw = (w - 2 * cw) / 5f, by0 = sceneH + (h - sceneH) * 0.76f, by1 = h - 4;
+        dialBottom = by0 - 4;
         float x0 = cw;
         rLight.set(x0 + 4, by0, x0 + bw - 4, by1); x0 += bw;
         rRev.set(x0 + 4, by0, x0 + bw - 4, by1); x0 += bw;
@@ -106,7 +108,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
             if (!paused && !game.ended) {
                 // fixed sub-steps for stable physics
                 int n = (int) Math.ceil(dt / 0.02); double h = dt / n;
-                synchronized (game) { for (int i = 0; i < n; i++) game.update(h); }
+                synchronized (game) { for (int i = 0; i < n; i++) { if (autopilot) Autopilot.drive(game); game.update(h); } }
                 time += dt;
             }
             postLogic();
@@ -129,7 +131,8 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         Game g = game;
         TrainPhysics tp = g.tp;
         if (sound != null) {
-            sound.power = (float) tp.power; sound.notch = tp.tractionCut || tp.reverser == 0 ? 0 : tp.notch; sound.speed = (float) Math.abs(tp.v);
+            sound.power = paused ? 0 : (float) tp.power; sound.notch = paused || tp.tractionCut || tp.reverser == 0 ? 0 : tp.notch;
+            sound.speed = paused ? 0 : (float) Math.abs(tp.v); sound.idle = !paused;
             sound.horn = g.horn && !paused; sound.tunnel = g.inTunnel();
         }
         if (g.phase == Game.PH_HALT && g.haltIdx != lastHaltSeen) {
@@ -315,8 +318,9 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         float ts = Math.max(12, H * 0.028f);
         TrainPhysics tp = g.tp; Route r = g.route;
         // speedometer
-        float rad = Math.min(dh * 0.62f, sw * 0.13f);
-        float scx = sl + sw * 0.5f, scy = top + rad * 1.05f;
+        float da = dialBottom - top;
+        float rad = Math.min(da * 0.47f, sw * 0.12f);
+        float scx = sl + sw * 0.5f, scy = top + da * 0.5f + rad * 0.04f;
         p.setColor(Color.rgb(15, 17, 22)); c.drawCircle(scx, scy, rad, p);
         st.setColor(Color.rgb(90, 95, 105)); st.setStrokeWidth(3); c.drawCircle(scx, scy, rad, st);
         int lim = g.currentLimit();
@@ -446,7 +450,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         }
         if (paused) {
             if (action == MotionEvent.ACTION_UP) {
-                if (rMenuA.contains(x, y)) { paused = false; if (sound != null) sound.enabled = true; }
+                if (rMenuA.contains(x, y)) { paused = false; }
                 else if (rMenuB.contains(x, y)) host.onExit(true);
                 else if (rMenuC.contains(x, y)) host.onExit(false);
             }
@@ -491,7 +495,7 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     private void setThrottleFromY(float y) {
         float f = (rThrottle.bottom - y) / rThrottle.height();
         int n = Math.round(Math.max(0, Math.min(1, f)) * 8);
-        if (n != lastNotchSet) { lastNotchSet = n; if (n != game.tp.notch) { game.setNotch(n); click(); } }
+        if (n != game.tp.notch) { game.setNotch(n); if (game.tp.notch == n) click(); }
     }
     private void setBrakeFromY(float y) {
         float f = (y - rBrake.top) / rBrake.height();

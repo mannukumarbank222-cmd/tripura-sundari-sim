@@ -28,6 +28,7 @@ public final class Game {
     public int haltIdx;            // game halt index (standing at / last departed)
     public int stage;
     public double haltT;
+    public double haltPos;          // where the train stood when the halt began
     public double haltLen;          // game seconds of the current halt (scheduled halt + waiting if early)
     private double haltClock0, haltClockSpan; // rail clock at halt start and the real minutes the halt covers
     public boolean starterCleared;
@@ -133,6 +134,7 @@ public final class Game {
             boardN = Math.max(0, Math.min(b, 1750 - (onboard - alightN)));
         }
         haltLen = route.haltSec[k];
+        haltPos = tp.pos;
         haltClock0 = clockMin; haltClockSpan = route.haltRealMin[k];
         if (!initial && !last) {
             double early = route.schedDep(k) - (clockMin + route.haltRealMin[k]);
@@ -176,7 +178,7 @@ public final class Game {
         }
         if (stage >= ST_FLAG && horn) hornSinceFlag = true;
         // the train starts moving -> running
-        if (stage == ST_READY && tp.pos > route.stopPos[k] + 1.0) depart();
+        if (stage == ST_READY && tp.pos > haltPos + 1.0) depart();
     }
     private void depart() {
         int k = haltIdx;
