@@ -17,7 +17,7 @@ public final class Route {
     public static final double HOME_OFF = 780;       // home signal before the stop board
     public static final double MIN_SECTION = 3600;   // shortest compressed section
     public static final double LEAD_IN = 1500;       // track behind the first platform
-    public static final double COMPRESSED_ALLOWANCE_S = 120; // accel/brake allowance per compressed section
+    public static final double COMPRESSED_ALLOWANCE_S = 30; // accel/brake allowance per compressed section
 
     /** Sectional maximum permissible speed (km/h) for section i (halt i -> i+1) of RouteData. */
     public static final int[] SECTION_MPS = {
@@ -79,7 +79,7 @@ public final class Route {
             double runMin = RouteData.HALT_DATA[b][1] - RouteData.HALT_DATA[a][2];
             secRealRunMin[k] = runMin;
             double avg = real / (runMin * 60.0);
-            secRunSec[k] = scale == 1 ? runMin * 60.0 : g / avg + COMPRESSED_ALLOWANCE_S;
+            secRunSec[k] = scale == 1 ? runMin * 60.0 : g / avg + COMPRESSED_ALLOWANCE_S + 1.5 * scale;
         }
         for (int k = 0; k < n; k++) {
             int h = first + k;
@@ -177,7 +177,8 @@ public final class Route {
             // keep passing stations clear of the halts' yards
             p = Math.max(stopPos[sec] + 900, Math.min(stopPos[sec + 1] - 1300, p));
             boolean clash = false;
-            for (Mark m : marks) if (m.kind == MK_PASS && Math.abs(m.start - p) < 700) clash = true;
+            double gap = scale == 1 ? 700 : 450;
+            for (Mark m : marks) if (m.kind == MK_PASS && Math.abs(m.start + 300 - p) < gap) clash = true;
             for (Mark m : marks) if (m.kind == MK_BRIDGE && p > m.start - 400 && p < m.end + 400) clash = true;
             if (clash) continue;
             marks.add(new Mark(p - 300, p + 300, i, MK_PASS));
@@ -186,14 +187,25 @@ public final class Route {
             int sec = first + k;
             double a = stopPos[k] + 1500, b = stopPos[k + 1] - 1500;
             if (isHillSection(sec)) { // tunnels of the Lumding-Badarpur hill section
-                double p = a;
+                double ta = stopPos[k] + 900, tb = stopPos[k + 1] - 1300;
                 long seed = sec * 1000L;
-                while (p < b) {
-                    p += 1500 + rnd(seed++) * 3500;
-                    double len = 180 + rnd(seed++) * 520;
-                    if (p + len > b) break;
-                    if (!busy(p - 200, p + len + 200)) marks.add(new Mark(p, p + len, -1, MK_TUNNEL));
-                    p += len;
+                if (scale == 1) {
+                    double p = ta;
+                    while (p < tb) {
+                        p += 1500 + rnd(seed++) * 3500;
+                        double len = 180 + rnd(seed++) * 520;
+                        if (p + len > tb) break;
+                        if (!busy(p - 200, p + len + 200)) marks.add(new Mark(p, p + len, -1, MK_TUNNEL));
+                        p += len;
+                    }
+                } else { // compressed: keep several short tunnels in every hill section
+                    int cnt = (int) Math.max(1, Math.min((tb - ta) / 450, secRealLen[k] / 9000));
+                    double slot = (tb - ta) / cnt;
+                    for (int t = 0; t < cnt; t++) {
+                        double len = Math.min(slot * 0.55, 150 + rnd(seed++) * 250);
+                        double p = ta + slot * t + (slot - len) * rnd(seed++);
+                        if (!busy(p - 60, p + len + 60)) marks.add(new Mark(p, p + len, -1, MK_TUNNEL));
+                    }
                 }
             } else { // level crossings
                 double p = a; long seed = sec * 7919L + 3;

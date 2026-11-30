@@ -32,6 +32,8 @@ public final class SceneRenderer {
 
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(), line = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint add = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private LinearGradient headShader; private int headKeyY, headKeyF;
     final Path path = new Path(), path2 = new Path();
     final RectF rf = new RectF();
     private int skyKey = -1; private LinearGradient skyShader;
@@ -49,6 +51,7 @@ public final class SceneRenderer {
         fill.setStyle(Paint.Style.FILL);
         line.setStyle(Paint.Style.STROKE); line.setStrokeCap(Paint.Cap.ROUND);
         text.setTypeface(Typeface.DEFAULT_BOLD); text.setTextAlign(Paint.Align.CENTER);
+        add.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD));
         for (int i = 0; i < starX.length; i++) { starX[i] = (float) Route.rnd(i * 13 + 1); starY[i] = (float) Route.rnd(i * 17 + 5); }
         for (int k = 0; k < K; k++) zs[k] = (float) (Z0 * Math.pow(ZR, k));
     }
@@ -75,7 +78,7 @@ public final class SceneRenderer {
     }
     /** darken a day colour according to daylight */
     private float dl;
-    private int dc(int c) { return mix(Color.rgb((int) (Color.red(c) * 0.10), (int) (Color.green(c) * 0.11), (int) (Color.blue(c) * 0.18) + 8), c, dl); }
+    private int dc(int c) { return mix(Color.rgb((int) (Color.red(c) * 0.17), (int) (Color.green(c) * 0.19), (int) (Color.blue(c) * 0.26) + 10), c, dl); }
 
     // ------------------------------------------------------------ front view
     public void drawFront(Canvas c, Game g, float left, float top, float w, float h, float time) {
@@ -401,9 +404,13 @@ public final class SceneRenderer {
             while (j >= 0 && oz[order[j]] < zv) { order[j + 1] = order[j]; j--; }
             order[j + 1] = v;
         }
+        float dlBase = dl;
         for (int n = 0; n < on; n++) {
             int i = order[n];
             float z = oz[i];
+            int ty = otype[i];
+            boolean lit = ty == O_SHELTER || ty == O_NAMEBOARD || ty == O_BUILDING || ty == O_LAMP || ty == O_PERSON || ty == O_SM || ty == O_STOPBOARD;
+            dl = lit ? Math.max(dlBase, 0.55f) : dlBase; // station lights
             switch (otype[i]) {
                 case O_TREE: drawTree(c, z, oa[i], ob[i], region); break;
                 case O_HOUSE: drawHouse(c, z, oa[i], ob[i]); break;
@@ -427,6 +434,7 @@ public final class SceneRenderer {
                 case O_GHOST: drawGhost(c, z, time); break;
             }
         }
+        dl = dlBase;
     }
 
     private void drawPlatform(Canvas c, Game g, float zEnd, float sideF, float zStart, int off, int passingFlag) {
@@ -777,14 +785,26 @@ public final class SceneRenderer {
     }
 
     private void drawNight(Canvas c, Game g, boolean tunnel) {
-        float dark = tunnel ? 0.93f : (1 - dl) * 0.70f;
+        float dark = tunnel ? 0.90f : (1 - dl) * 0.28f;
         if (dark > 0.02f) { fill.setColor(Color.argb((int) (255 * dark), 3, 5, 15)); c.drawRect(L, T, L + W, T + H, fill); }
         if (g.headlight) {
-            float yN = sy(Z0, 0), yF = sy(200, 0);
+            // twin headlights: additive warm light on the track ahead
+            float yN = sy(Z0, 0), yF = sy(260, 0);
             path.reset();
-            path.moveTo(sx(Z0, -3.5f), yN); path.lineTo(sx(200, -2.5f), yF); path.lineTo(sx(200, 2.5f), yF); path.lineTo(sx(Z0, 3.5f), yN); path.close();
-            glow.setShader(new LinearGradient(0, yN, 0, yF, Color.argb((int) (150 * Math.max(dark, 0.3f)), 255, 240, 190), Color.TRANSPARENT, Shader.TileMode.CLAMP));
-            c.drawPath(path, glow); glow.setShader(null);
+            path.moveTo(sx(Z0, -3.2f), yN);
+            for (int k = 0; k < K && zs[k] < 260; k += 4) path.lineTo(sx(zs[k], -3.2f - zs[k] * 0.004f), sy(zs[k], 0));
+            path.lineTo(sx(260, -4.2f), yF); path.lineTo(sx(260, 4.2f), yF);
+            for (int k = K - 1; k >= 0; k -= 4) if (zs[k] < 260) path.lineTo(sx(zs[k], 3.2f + zs[k] * 0.004f), sy(zs[k], 0));
+            path.lineTo(sx(Z0, 3.2f), yN); path.close();
+            float str = tunnel ? 1f : Math.max(0, 1 - dl * 1.4f);
+            if (str > 0.02f) {
+                if (headShader == null || headKeyY != (int) yN || headKeyF != (int) yF) {
+                    headKeyY = (int) yN; headKeyF = (int) yF;
+                    headShader = new LinearGradient(0, yN, 0, yF, Color.rgb(190, 175, 130), Color.rgb(0, 0, 0), Shader.TileMode.CLAMP);
+                }
+                add.setShader(headShader); add.setAlpha((int) (255 * str));
+                c.drawPath(path, add); add.setShader(null);
+            }
         }
         // re-draw signal lamps over the darkness so they glow
         Route r = g.route; double pos = g.tp.pos;
@@ -813,7 +833,8 @@ public final class SceneRenderer {
     static final String[] RAKE = {"LPR", "GEN", "GEN", "GEN", "S6", "S5", "S4", "S3", "S2", "S1", "PC", "M1", "M2", "B1", "B2", "B3", "B4", "A1", "A2", "H1", "GEN", "LPR", "VP"};
     public void drawBack(Canvas c, Game g, float left, float top, float w, float h, float time) {
         L = left; T = top; W = w; H = h;
-        dl = (float) g.daylight();
+        float dlReal = (float) g.daylight();
+        dl = Math.max(dlReal, 0.55f); // platform is lit at night
         int k = g.haltIdx; Route r = g.route;
         boolean platLeft = r.platformLeft[k];
         c.save(); c.clipRect(left, top, left + w, top + h);
@@ -821,7 +842,7 @@ public final class SceneRenderer {
         float vpx = left + w * 0.62f, vpy = top + h * 0.42f, fb = w * 0.55f;
         float camY = 3.3f;
         // sky
-        fill.setColor(mix(Color.rgb(10, 14, 35), Color.rgb(150, 195, 235), dl)); c.drawRect(left, top, left + w, vpy, fill);
+        fill.setColor(mix(Color.rgb(10, 14, 35), Color.rgb(150, 195, 235), dlReal)); c.drawRect(left, top, left + w, vpy, fill);
         // station building far left & ground
         fill.setColor(dc(Color.rgb(120, 120, 110))); c.drawRect(left, vpy, left + w, top + h, fill);
         // platform floor: lateral X from 0.3 .. 12 (towards screen-left), height 0.84
@@ -917,7 +938,7 @@ public final class SceneRenderer {
         float smd = 9f; float sk = fb / smd;
         drawFigure(c, bx(vpx, fb, smd, 3.0f), by(vpy, fb, smd, 0.84f, camY), sk, 0.6f, time, 3, false, 1);
         drawFlag(c, g, bx(vpx, fb, smd, 3.0f), by(vpy, fb, smd, 0.84f, camY), sk, time, 1);
-        if (dl < 0.9f) { fill.setColor(Color.argb((int) (255 * (1 - dl) * 0.45f), 3, 5, 15)); c.drawRect(left, top, left + w, top + h, fill); }
+        if (dlReal < 0.9f) { fill.setColor(Color.argb((int) (255 * (1 - dlReal) * 0.18f), 3, 5, 15)); c.drawRect(left, top, left + w, top + h, fill); }
         // cab window frame edge
         fill.setColor(Color.rgb(25, 30, 40)); c.drawRect(left + w * 0.93f, top, left + w, top + h, fill);
         c.restore();
@@ -929,7 +950,7 @@ public final class SceneRenderer {
         glow.setColor(Color.argb(alpha / 3, Color.red(col), Color.green(col), Color.blue(col))); c.drawCircle(x, y, r * 0.6f, glow);
         glow.setColor(Color.argb(alpha / 2, Color.red(col), Color.green(col), Color.blue(col))); c.drawCircle(x, y, r * 0.3f, glow);
     }
-    /** camera is just outside the cab side window (X = 0.05), coach side plane at X = -0.35, platform X > 0 */
-    private float bx(float vpx, float fb, float d, float X) { return vpx - (X - 0.05f) * fb / d; }
+    /** driver leans out of the cab side window (camera X = 0.8), coach side plane at X = -0.35, platform X > 0 */
+    private float bx(float vpx, float fb, float d, float X) { return vpx - (X - 0.8f) * fb / d; }
     private float by(float vpy, float fb, float d, float Y, float camY) { return vpy + (camY - Y) * fb / d; }
 }

@@ -39,7 +39,7 @@ sleep 15
 adb exec-out screencap -p > shots/07_braking.png
 adb shell dumpsys gfxinfo com.playrang.trainsim | head -30 > shots/gfxinfo.txt
 # demo runs with the built-in autopilot: day (Agartala, 1:30) and night hill section (New Haflong, tunnels)
-for RUN in "day 0 3 18" "night 6 8 16"; do
+for RUN in "day 0 3 24" "night 6 8 22"; do
   set -- $RUN
   adb shell am force-stop com.playrang.trainsim
   adb shell am start -n com.playrang.trainsim/.MainActivity --ez demo true --ei dscale 30 --ei dstart $2 --ei dend $3
