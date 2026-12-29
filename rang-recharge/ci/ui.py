@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ui.py <text|desc|any> <value> [last] : print the centre "x y" of a node in /sdcard dump, or nothing."""
-import re, subprocess, sys
+import html, re, subprocess, sys
 mode, val = sys.argv[1], sys.argv[2]
 last = len(sys.argv) > 3 and sys.argv[3] == 'last'
 subprocess.run(['adb', 'shell', 'uiautomator', 'dump', '/sdcard/ui.xml'], capture_output=True)
@@ -11,7 +11,7 @@ for m in re.finditer(r'<node [^>]*>', xml):
     t = re.search(r' text="([^"]*)"', n); d = re.search(r' content-desc="([^"]*)"', n)
     b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
     if not b: continue
-    t = t.group(1) if t else ''; d = d.group(1) if d else ''
+    t = html.unescape(t.group(1)) if t else ''; d = html.unescape(d.group(1)) if d else ''
     ok = (mode in ('text', 'any') and t == val) or (mode in ('desc', 'any') and d == val)
     if ok:
         x1, y1, x2, y2 = map(int, b.groups())

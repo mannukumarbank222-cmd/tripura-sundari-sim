@@ -45,8 +45,8 @@ B=$(UI desc "Slide to proceed" bounds)
 set -- $B; Y=$(( ($2+$4)/2 ))
 adb shell input swipe $(( $1+45 )) $Y $(( $3-10 )) $Y 900
 sleep 2; shot 05_demo_upi_chooser
-tap desc "PhonePe" || exit 1
-shot 06_processing
+P=$(UI desc "PhonePe"); [ -n "$P" ] || exit 1
+adb shell input tap $P; sleep 0.6; adb exec-out screencap -p > shots/06_processing.png
 sleep 5; shot 07_recharge_success
 tap text "Reports" last || exit 1
 sleep 1; shot 08_reports
